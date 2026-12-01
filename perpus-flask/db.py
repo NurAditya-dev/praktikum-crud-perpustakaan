@@ -1,48 +1,28 @@
-import os
-from contextlib import contextmanager
-
 import pymysql
-from flask import g
-from pymysql.cursors import DictCursor
+from flask import current_app, g
 
 
-def connection():
-    if "db" not in g:
+def get_db():
+    """Mengembalikan koneksi untuk request saat ini (dibuat jika belum ada)."""
+    if 'db' not in g:
+        cfg = current_app.config
         g.db = pymysql.connect(
-            host=os.getenv("DB_HOST", "127.0.0.1"),
-            port=int(os.getenv("DB_PORT", "3306")),
-            user=os.getenv("DB_USER", "root"),
-            password=os.getenv("DB_PASSWORD", ""),
-            database=os.getenv("DB_NAME", "db_perpustakaan"),
-            charset="utf8mb4", cursorclass=DictCursor, autocommit=True,
+            host=cfg['DB_HOST'],
+            user=cfg['DB_USER'],
+            password=cfg['DB_PASSWORD'],
+            database=cfg['DB_NAME'],
+            charset='utf8mb4',
+            cursorclass=pymysql.cursors.DictCursor,  # hasil berupa dict
+            autocommit=False,                         # commit dilakukan manual
         )
     return g.db
 
 
-def close_db(_error):
-    db = g.pop("db", None)
+def close_db(e=None):
+    db = g.pop('db', None)
     if db is not None:
         db.close()
 
 
-def rows(sql, params=()):
-    with connection().cursor() as cur:
-        cur.execute(sql, params)
-        return cur.fetchall()
-
-
-def execute(sql, params=()):
-    with connection().cursor() as cur:
-        return cur.execute(sql, params)
-
-
-@contextmanager
-def transaction():
-    db = connection()
-    db.begin()
-    try:
-        yield
-        db.commit()
-    except Exception:
-        db.rollback()
-        raise
+def init_app(app):
+    app.teardown_appcontext(close_db)

@@ -1,80 +1,146 @@
 import re
 
-from flask import Blueprint, abort, flash, redirect, render_template, request
-from pymysql.err import IntegrityError
+import pymysql
+from flask import Blueprint, flash, redirect, render_template, request, url_for, abort
 
-from db import execute, rows
+from db import get_db
 
-buku = Blueprint("buku", __name__)
-FIELDS = ("id_buku", "judul", "pengarang", "penerbit", "tahun_terbit", "stok")
-
-
-def validate(book):
-    if not re.fullmatch(r"B[0-9]{3}", book["id_buku"]):
-        return "ID buku harus berformat Bxxx, contoh B008."
-    for key, limit in (("judul", 100), ("pengarang", 50), ("penerbit", 50)):
-        if key != "penerbit" and not book[key]:
-            return f"{key.capitalize()} wajib diisi."
-        if len(book[key]) > limit:
-            return f"{key.capitalize()} maksimal {limit} karakter."
-    year = book["tahun_terbit"]
-    if year and not (re.fullmatch(r"[0-9]{4}", year) and 1900 <= int(year) <= 2100):
-        return "Tahun terbit harus antara 1900 dan 2100."
-    if not re.fullmatch(r"[0-9]{1,10}", book["stok"]) or int(book["stok"]) > 2147483647:
-        return "Stok harus berupa bilangan bulat antara 0 dan 2147483647."
+bp = Blueprint('buku', __name__, url_prefix='/buku')
 
 
-@buku.get("/")
+def ambil_form():
+    f = request.form
+    return {
+        'id_buku': f.get('id_buku', '').strip().upper(),
+        'judul': f.get('judul', '').strip(),
+        'pengarang': f.get('pengarang', '').strip(),
+        'penerbit': f.get('penerbit', '').strip(),
+        'tahun_terbit': f.get('tahun_terbit', '').strip(),
+        'stok': f.get('stok', '0').strip(),
+    }
+
+
+def validasi(b):
+    err = []
+    if not re.fullmatch(r'B\d{3}', b['id_buku']):
+        err.append('ID buku harus berformat Bxxx, contoh B008.')
+    if not b['judul']:
+        err.append('Judul wajib diisi.')
+    if not b['pengarang']:
+        err.append('Pengarang wajib diisi.')
+    if b['tahun_terbit'] and not b['tahun_terbit'].isdigit():
+        err.append('Tahun terbit harus berupa angka.')
+    if not b['stok'].isdigit():
+        err.append('Stok harus bilangan bulat >= 0.')
+    return err
+
+
+def nilai(b):
+    """Urutan parameter: judul, pengarang, penerbit, tahun, stok, id_buku."""
+    return (
+        b['judul'],
+        b['pengarang'],
+        b['penerbit'] or None,
+        int(b['tahun_terbit']) if b['tahun_terbit'] else None,
+        int(b['stok']),
+        b['id_buku'],
+    )
+
+
+# ---------------- READ ----------------
+@bp.route('/')
 def index():
-    q = request.args.get("q", "").strip()
-    books = rows("SELECT * FROM buku WHERE judul LIKE %s OR pengarang LIKE %s ORDER BY id_buku",
-                 (f"%{q}%", f"%{q}%"))
-    return render_template("buku.html", books=books, q=q)
+    q = request.args.get('q', '').strip()
+    with get_db().cursor() as cur:
+        if q:
+            cur.execute(
+                "SELECT * FROM buku WHERE judul LIKE %s OR pengarang LIKE %s "
+                "ORDER BY id_buku",
+                (f'%{q}%', f'%{q}%'),
+            )
+        else:
+            cur.execute("SELECT * FROM buku ORDER BY id_buku")
+        daftar = cur.fetchall()
+    return render_template('buku/index.html', daftar=daftar, q=q)
 
 
-@buku.route("/tambah", methods=["GET", "POST"])
-@buku.route("/<book_id>/edit", methods=["GET", "POST"])
-def form(book_id=None):
-    book = dict.fromkeys(FIELDS, "")
-    book["stok"] = 0
-    if book_id:
-        existing = rows("SELECT * FROM buku WHERE id_buku=%s", (book_id,))
-        if not existing:
-            abort(404)
-        book = existing[0]
-    error = None
-    if request.method == "POST":
-        book = {key: request.form.get(key, "").strip() for key in FIELDS}
-        if book_id:
-            book["id_buku"] = book_id
-        error = validate(book)
-        if not error:
-            data = (book["judul"], book["pengarang"], book["penerbit"] or None,
-                    book["tahun_terbit"] or None, book["stok"], book["id_buku"])
+# ---------------- CREATE ----------------
+@bp.route('/tambah', methods=['GET', 'POST'])
+def tambah():
+    buku = {'id_buku': '', 'judul': '', 'pengarang': '',
+            'penerbit': '', 'tahun_terbit': '', 'stok': '0'}
+    errors = []
+
+    if request.method == 'POST':
+        buku = ambil_form()
+        errors = validasi(buku)
+        if not errors:
+            conn = get_db()
             try:
-                if book_id:
-                    execute("UPDATE buku SET judul=%s,pengarang=%s,penerbit=%s,"
-                            "tahun_terbit=%s,stok=%s WHERE id_buku=%s", data)
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "INSERT INTO buku (judul, pengarang, penerbit, tahun_terbit, stok, id_buku) "
+                        "VALUES (%s, %s, %s, %s, %s, %s)",
+                        nilai(buku),
+                    )
+                conn.commit()
+                flash('Buku berhasil ditambahkan.', 'success')
+                return redirect(url_for('buku.index'))
+            except pymysql.err.IntegrityError as e:
+                conn.rollback()
+                if e.args[0] == 1062:
+                    errors.append('ID buku sudah digunakan.')
                 else:
-                    execute("INSERT INTO buku (judul,pengarang,penerbit,tahun_terbit,stok,id_buku) "
-                            "VALUES (%s,%s,%s,%s,%s,%s)", data)
-                flash("Buku berhasil disimpan.", "success")
-                return redirect("/buku/", code=303)
-            except IntegrityError as exc:
-                if exc.args[0] != 1062:
                     raise
-                error = "ID buku sudah digunakan."
-    return render_template("form_buku.html", book=book, editing=bool(book_id), error=error)
+
+    return render_template('buku/form.html', buku=buku, errors=errors, mode='tambah')
 
 
-@buku.post("/<book_id>/hapus")
-def delete(book_id):
+# ---------------- UPDATE ----------------
+@bp.route('/<id_buku>/edit', methods=['GET', 'POST'])
+def edit(id_buku):
+    conn = get_db()
+    with conn.cursor() as cur:
+        cur.execute("SELECT * FROM buku WHERE id_buku = %s", (id_buku,))
+        buku = cur.fetchone()
+    if buku is None:
+        abort(404)
+
+    errors = []
+    if request.method == 'POST':
+        buku = ambil_form()
+        buku['id_buku'] = id_buku          # ID tidak boleh diubah
+        errors = validasi(buku)
+        if not errors:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE buku SET judul = %s, pengarang = %s, penerbit = %s, "
+                    "tahun_terbit = %s, stok = %s WHERE id_buku = %s",
+                    nilai(buku),
+                )
+            conn.commit()
+            flash('Data buku berhasil diperbarui.', 'success')
+            return redirect(url_for('buku.index'))
+
+    return render_template('buku/form.html', buku=buku, errors=errors, mode='edit')
+
+
+# ---------------- DELETE ----------------
+@bp.route('/<id_buku>/hapus', methods=['POST'])
+def hapus(id_buku):
+    conn = get_db()
     try:
-        if not execute("DELETE FROM buku WHERE id_buku=%s", (book_id,)):
-            abort(404)
-        flash("Buku berhasil dihapus.", "success")
-    except IntegrityError as exc:
-        if exc.args[0] != 1451:
+        with conn.cursor() as cur:
+            jumlah = cur.execute("DELETE FROM buku WHERE id_buku = %s", (id_buku,))
+        conn.commit()
+        if jumlah:
+            flash(f'Buku {id_buku} berhasil dihapus.', 'success')
+        else:
+            flash('Buku tidak ditemukan.', 'warning')
+    except pymysql.err.IntegrityError as e:
+        conn.rollback()
+        if e.args[0] == 1451:
+            flash('Buku tidak dapat dihapus karena memiliki riwayat peminjaman.', 'danger')
+        else:
             raise
-        flash("Buku memiliki riwayat peminjaman dan tidak dapat dihapus.", "danger")
-    return redirect("/buku/", code=303)
+    return redirect(url_for('buku.index'))

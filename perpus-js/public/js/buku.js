@@ -1,70 +1,88 @@
-import { api, message, cell, empty, actions, action } from './ui.js';
+const tbody = document.querySelector('#tabel-buku tbody');
+const form = document.getElementById('form-buku');
+const modal = new bootstrap.Modal(document.getElementById('modal-buku'));
+const FIELD = ['id_buku', 'judul', 'pengarang', 'penerbit', 'tahun_terbit', 'stok'];
+let modeEdit = false;
 
-const dialog = document.querySelector('#editor');
-const form = document.querySelector('#book-form');
-const search = document.querySelector('#search');
-const formError = document.querySelector('#form-error');
-let editing = null;
-let version = 0;
-
-async function loadBooks() {
-  const current = ++version;
-  const books = await api('/api/buku?q=' + encodeURIComponent(search.elements.q.value));
-  if (current !== version) return;
-  const body = document.querySelector('#books');
-  body.replaceChildren();
-  for (const b of books) {
-    const tr = body.insertRow();
-    tr.dataset.id = b.id_buku;
-    cell(tr, b.id_buku, 'code');
-    cell(tr, b.judul, 'title');
-    cell(tr, b.pengarang);
-    cell(tr, b.penerbit);
-    cell(tr, b.tahun_terbit);
-    cell(tr, b.stok, 'stock');
-    const buttons = actions(tr);
-    action(buttons, 'Edit', 'edit', async () => openForm(await api('/api/buku/' + b.id_buku)));
-    action(buttons, 'Hapus', 'delete', async () => {
-      if (!confirm('Hapus buku ' + b.id_buku + '?')) return;
-      const result = await api('/api/buku/' + b.id_buku, 'DELETE');
-      message(result.message);
-      await loadBooks();
-    });
-  }
-  if (!books.length) empty(body, 'Buku tidak ditemukan.');
-  document.querySelector('#count').textContent = books.length + ' buku';
-}
-
-function openForm(book) {
-  message('');
-  editing = book?.id_buku || null;
-  form.reset();
-  for (const input of form.querySelectorAll('input')) input.value = book?.[input.name] ?? '';
-  if (!editing) form.elements.stok.value = 0;
-  form.elements.id_buku.readOnly = Boolean(editing);
-  document.querySelector('#dialog-title').textContent = editing ? 'Edit Buku' : 'Tambah Buku';
-  message('', false, formError);
-  dialog.showModal();
-}
-
-document.querySelector('#add-book').onclick = () => openForm(null);
-document.querySelector('#cancel').onclick = () => dialog.close();
-form.addEventListener('submit', async event => {
-  event.preventDefault();
-  const button = form.querySelector('[type=submit],button');
-  button.disabled = true;
+// READ: muat dan gambar tabel
+async function muatBuku(q = '') {
   try {
-    const body = Object.fromEntries(new FormData(form));
-    const result = await api(editing ? '/api/buku/' + editing : '/api/buku', editing ? 'PUT' : 'POST', body);
-    dialog.close();
-    message(result.message);
-    await loadBooks();
-  } catch (error) { message(error.message, true, dialog.open ? formError : undefined); }
-  finally { button.disabled = false; }
+    const data = await api('/api/buku?q=' + encodeURIComponent(q));
+    if (!data.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="text-center">Data tidak ditemukan</td></tr>';
+      return;
+    }
+    tbody.innerHTML = data.map((b) => `
+      <tr>
+        <td>${escapeHtml(b.id_buku)}</td>
+        <td>${escapeHtml(b.judul)}</td>
+        <td>${escapeHtml(b.pengarang)}</td>
+        <td>${escapeHtml(b.penerbit ?? '-')}</td>
+        <td>${escapeHtml(b.tahun_terbit ?? '-')}</td>
+        <td>${b.stok}</td>
+        <td>
+          <button class="btn btn-sm btn-warning" data-edit="${escapeHtml(b.id_buku)}">Edit</button>
+          <button class="btn btn-sm btn-danger" data-hapus="${escapeHtml(b.id_buku)}">Hapus</button>
+        </td>
+      </tr>`).join('');
+  } catch (err) {
+    tampilPesan(err.message, 'danger');
+  }
+}
+
+// Membuka modal dalam mode tambah
+document.getElementById('btn-tambah').addEventListener('click', () => {
+  modeEdit = false;
+  form.reset();
+  form.elements.id_buku.readOnly = false;
+  document.getElementById('judul-modal').textContent = 'Tambah Buku';
+  document.getElementById('pesan-modal').innerHTML = '';
+  modal.show();
 });
-search.addEventListener('submit', event => {
-  event.preventDefault();
-  message('');
-  loadBooks().catch(error => message(error.message, true));
+
+// Tombol Edit dan Hapus pada tabel (event delegation)
+tbody.addEventListener('click', async (e) => {
+  const idEdit = e.target.dataset.edit;
+  const idHapus = e.target.dataset.hapus;
+  try {
+    if (idEdit) {
+      const b = await api('/api/buku/' + encodeURIComponent(idEdit));
+      modeEdit = true;
+      FIELD.forEach((k) => { form.elements[k].value = b[k] ?? ''; });
+      form.elements.id_buku.readOnly = true;
+      document.getElementById('judul-modal').textContent = 'Edit Buku';
+      document.getElementById('pesan-modal').innerHTML = '';
+      modal.show();
+    } else if (idHapus && confirm(`Hapus buku ${idHapus}?`)) {
+      const r = await api('/api/buku/' + encodeURIComponent(idHapus), { method: 'DELETE' });
+      tampilPesan(r.message);
+      muatBuku();
+    }
+  } catch (err) {
+    tampilPesan(err.message, 'danger');
+  }
 });
-loadBooks().catch(error => message(error.message, true));
+
+// CREATE / UPDATE: kirim form
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const body = Object.fromEntries(new FormData(form));
+  try {
+    const r = modeEdit
+      ? await api('/api/buku/' + encodeURIComponent(body.id_buku), { method: 'PUT', body })
+      : await api('/api/buku', { method: 'POST', body });
+    modal.hide();
+    tampilPesan(r.message);
+    muatBuku();
+  } catch (err) {
+    tampilPesan(err.message, 'danger', 'pesan-modal');
+  }
+});
+
+// Pencarian
+document.getElementById('form-cari').addEventListener('submit', (e) => {
+  e.preventDefault();
+  muatBuku(document.getElementById('input-cari').value.trim());
+});
+
+muatBuku();

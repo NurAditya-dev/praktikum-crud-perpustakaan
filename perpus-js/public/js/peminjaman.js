@@ -1,73 +1,104 @@
-import { api, message, cell, empty, actions, action } from './ui.js';
+const tbody = document.querySelector('#tabel-pinjam tbody');
+const filter = document.getElementById('filter-status');
+const formPinjam = document.getElementById('form-pinjam');
 
-const form = document.querySelector('#loan-form');
-const status = document.querySelector('#status');
-let version = 0;
-function today() {
-  const now = new Date();
-  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+// Tanggal lokal hari ini dalam format YYYY-MM-DD
+function hariIni() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
-async function refreshOptions() {
-  const [members, books] = await Promise.all([api('/api/anggota'), api('/api/buku')]);
-  const memberSelect = form.elements.id_anggota;
-  const bookSelect = form.elements.id_buku;
-  memberSelect.replaceChildren(new Option('Pilih anggota', ''));
-  bookSelect.replaceChildren(new Option('Pilih buku', ''));
-  for (const m of members) memberSelect.add(new Option(m.id_anggota + ' · ' + m.nama, m.id_anggota));
-  for (const b of books.filter(b => b.stok > 0))
-    bookSelect.add(new Option(b.id_buku + ' · ' + b.judul + ' (stok ' + b.stok + ')', b.id_buku));
+
+// Mengisi dropdown anggota dan buku (hanya buku dengan stok > 0)
+async function muatPilihan() {
+  const [anggota, buku] = await Promise.all([api('/api/anggota'), api('/api/buku')]);
+  formPinjam.elements.id_anggota.innerHTML =
+    '<option value="">-- pilih anggota --</option>' +
+    anggota.map((a) => `<option value="${escapeHtml(a.id_anggota)}">
+      ${escapeHtml(a.id_anggota)} - ${escapeHtml(a.nama)}</option>`).join('');
+  formPinjam.elements.id_buku.innerHTML =
+    '<option value="">-- pilih buku --</option>' +
+    buku.filter((b) => b.stok > 0).map((b) => `<option value="${escapeHtml(b.id_buku)}">
+      ${escapeHtml(b.judul)} (stok ${b.stok})</option>`).join('');
 }
-async function loadLoans() {
-  const current = ++version;
-  const loans = await api('/api/peminjaman?status=' + encodeURIComponent(status.value));
-  if (current !== version) return;
-  const body = document.querySelector('#loans');
-  body.replaceChildren();
-  for (const p of loans) {
-    const tr = body.insertRow();
-    tr.dataset.id = p.id_pinjam;
-    cell(tr, p.id_pinjam, 'code');
-    cell(tr, p.nama);
-    cell(tr, p.judul, 'title');
-    cell(tr, p.tgl_pinjam);
-    cell(tr, p.tgl_kembali);
-    const late = p.hari_terlambat > 0;
-    const returned = p.status === 'kembali';
-    const badge = document.createElement('span');
-    badge.className = 'pill' + (returned ? '' : late ? ' late' : ' out');
-    badge.textContent = returned ? 'Kembali' : late ? 'Terlambat ' + p.hari_terlambat + ' hari' : 'Dipinjam';
-    tr.insertCell().append(badge);
-    const buttons = actions(tr);
-    if (!returned) action(buttons, 'Kembalikan', 'return', () => change(p.id_pinjam, true));
-    action(buttons, 'Hapus', 'delete', () => change(p.id_pinjam, false));
+
+function badgeStatus(p) {
+  if (p.status === 'kembali') return '<span class="badge bg-success">kembali</span>';
+  if (p.hari_terlambat > 0) {
+    return `<span class="badge bg-danger">terlambat ${p.hari_terlambat} hari</span>`;
   }
-  if (!loans.length) empty(body, 'Belum ada transaksi.');
-  document.querySelector('#count').textContent = loans.length + ' transaksi';
-}
-async function refresh() {
-  await Promise.all([refreshOptions(), loadLoans()]);
-}
-async function change(id, returning) {
-  if (!returning && !confirm('Hapus transaksi ini?')) return;
-  const url = '/api/peminjaman/' + id + (returning ? '/kembali' : '');
-  const result = await api(url, returning ? 'PATCH' : 'DELETE');
-  message(result.message);
-  await refresh();
+  return '<span class="badge bg-warning text-dark">dipinjam</span>';
 }
 
-status.addEventListener('change', () => loadLoans().catch(error => message(error.message, true)));
-form.addEventListener('submit', async event => {
-  event.preventDefault();
-  const button = form.querySelector('button');
-  button.disabled = true;
+// READ
+async function muatPeminjaman() {
+  const data = await api('/api/peminjaman?status=' + encodeURIComponent(filter.value));
+  if (!data.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="text-center">Belum ada transaksi</td></tr>';
+    return;
+  }
+  tbody.innerHTML = data.map((p) => `
+    <tr>
+      <td>${p.id_pinjam}</td>
+      <td>${escapeHtml(p.nama)}</td>
+      <td>${escapeHtml(p.judul)}</td>
+      <td>${escapeHtml(p.tgl_pinjam)}</td>
+      <td>${escapeHtml(p.tgl_kembali ?? '-')}</td>
+      <td>${badgeStatus(p)}</td>
+      <td>
+        ${p.status === 'dipinjam'
+          ? `<button class="btn btn-sm btn-primary" data-kembali="${p.id_pinjam}">Kembalikan</button>`
+          : ''}
+        <button class="btn btn-sm btn-danger" data-hapus="${p.id_pinjam}">Hapus</button>
+      </td>
+    </tr>`).join('');
+}
+
+async function muatSemua() {
   try {
-    const result = await api('/api/peminjaman', 'POST', Object.fromEntries(new FormData(form)));
-    message(result.message);
-    form.reset();
-    form.elements.tgl_pinjam.value = today();
-    await refresh();
-  } catch (error) { message(error.message, true); }
-  finally { button.disabled = false; }
+    await Promise.all([muatPilihan(), muatPeminjaman()]);
+  } catch (err) {
+    tampilPesan(err.message, 'danger');
+  }
+}
+
+// CREATE
+formPinjam.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const body = Object.fromEntries(new FormData(formPinjam));
+  try {
+    const r = await api('/api/peminjaman', { method: 'POST', body });
+    tampilPesan(r.message);
+    formPinjam.reset();
+    formPinjam.elements.tgl_pinjam.value = hariIni();
+    await muatSemua();
+  } catch (err) {
+    tampilPesan(err.message, 'danger');
+  }
 });
-form.elements.tgl_pinjam.value = today();
-refresh().catch(error => message(error.message, true));
+
+// UPDATE (Kembalikan) dan DELETE (Hapus)
+tbody.addEventListener('click', async (e) => {
+  const { kembali, hapus } = e.target.dataset;
+  try {
+    if (kembali) {
+      const r = await api(`/api/peminjaman/${kembali}/kembali`, { method: 'PATCH' });
+      tampilPesan(r.message);
+    } else if (hapus && confirm('Hapus transaksi ini?')) {
+      const r = await api(`/api/peminjaman/${hapus}`, { method: 'DELETE' });
+      tampilPesan(r.message);
+    } else {
+      return;
+    }
+    await muatSemua();
+  } catch (err) {
+    tampilPesan(err.message, 'danger');
+  }
+});
+
+filter.addEventListener('change', () => {
+  muatPeminjaman().catch((err) => tampilPesan(err.message, 'danger'));
+});
+
+formPinjam.elements.tgl_pinjam.value = hariIni();
+muatSemua();

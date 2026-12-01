@@ -1,28 +1,27 @@
-import os
-import secrets
-from pathlib import Path
+from flask import Flask, redirect, url_for
 
-from flask import Flask, abort, redirect, request, session
-from db import close_db
-from routes.buku import buku
-from routes.peminjaman import peminjaman
-
-app = Flask(__name__, static_folder=str(Path(__file__).resolve().parents[1] / "assets"),
-            static_url_path="/assets")
-app.secret_key = os.getenv("SECRET_KEY") or secrets.token_hex(32)
-app.teardown_appcontext(close_db)
-app.register_blueprint(buku, url_prefix="/buku")
-app.register_blueprint(peminjaman, url_prefix="/peminjaman")
+import db
+from config import Config
+from routes.buku import bp as buku_bp
+from routes.peminjaman import bp as peminjaman_bp
 
 
-@app.before_request
-def protect_forms():
-    if "csrf" not in session:
-        session["csrf"] = secrets.token_urlsafe(32)
-    if request.method == "POST" and request.form.get("csrf") != session["csrf"]:
-        abort(400, "Formulir kedaluwarsa. Muat ulang halaman.")
+def create_app():
+    app = Flask(__name__)
+    app.config.from_object(Config)
+    db.init_app(app)
+
+    app.register_blueprint(buku_bp)
+    app.register_blueprint(peminjaman_bp)
+
+    @app.route('/')
+    def index():
+        return redirect(url_for('buku.index'))
+
+    return app
 
 
-@app.get("/")
-def index():
-    return redirect("/buku/")
+app = create_app()
+
+if __name__ == '__main__':
+    app.run(debug=True)
