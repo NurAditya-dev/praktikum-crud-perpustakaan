@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data Buku · Perpustakaan</title>
+  <link rel="stylesheet" href="/assets/bootstrap.min.css"><link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<header><div class="shell bar">
+  <a class="brand" href="/index.html"><span class="mark" aria-hidden="true"></span>Perpustakaan</a>
+  <nav aria-label="Navigasi utama"><a href="/index.html" aria-current="page">Buku</a><a href="/peminjaman.html" >Peminjaman</a></nav>
+  <span class="stack">JavaScript · Express</span>
+</div></header>
+<main class="shell">
+<div id="message" role="status" hidden></div>
+<div class="heading"><h1>Data Buku</h1>
+  <button class="btn btn-success" id="add-book">+ Tambah Buku</button>
+</div>
+<section class="panel" aria-label="Katalog buku">
+  <form class="search" method="get" id="search"><input type="search" name="q" aria-label="Cari judul atau pengarang" placeholder="Cari judul atau pengarang"><button class="btn btn-outline-primary">Cari</button></form>
+  <div class="scroll"><table aria-label="Daftar buku">
+  <thead><tr><th scope="col">ID</th><th scope="col">Judul</th><th scope="col">Pengarang</th><th scope="col">Penerbit</th><th scope="col">Tahun</th><th scope="col">Stok</th><th scope="col">Aksi</th></tr></thead>
+  <tbody id="books"></tbody>
+</table></div>
+</section>
+<div class="foot"><span id="count"></span></div>
+<dialog id="editor" aria-labelledby="dialog-title"><h2 id="dialog-title">Tambah Buku</h2>
+  <div id="form-error" class="alert alert-danger" role="alert" hidden></div>
+  <form method="post" id="book-form">
+
+  <div class="fields">
+  <label>ID Buku<input name="id_buku" maxlength="4" required placeholder="B008"></label>
+  <label>Judul<input name="judul" maxlength="100" required></label>
+  <label>Pengarang<input name="pengarang" maxlength="50" required></label>
+  <label>Penerbit<input name="penerbit" maxlength="50"></label>
+  <label>Tahun Terbit<input name="tahun_terbit" type="number" min="1900" max="2100"></label>
+  <label>Stok<input name="stok" type="number" min="0" max="2147483647" required></label>
+</div>
+  <div class="action-set"><button class="btn btn-primary">Simpan</button>
+    <button class="btn btn-outline-secondary" type="button" id="cancel">Batal</button>
+  </div>
+</form>
+</dialog>
+</main>
+<script type="module" src="/js/buku.js"></script>
+</body>
+</html>

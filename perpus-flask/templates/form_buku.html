@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit Buku' if editing else 'Tambah Buku' }}{% endblock %}
+{% block body %}
+<div class="heading"><h1>{{ 'Edit Buku' if editing else 'Tambah Buku' }}</h1></div>
+<section class="panel form-panel">
+  {% if error %}<div class="alert alert-danger" role="alert">{{ error if error is not none else '' }}</div>{% endif %}
+  <form method="post">
+  <input type="hidden" name="csrf" value="{{ session.csrf }}">
+  <div class="fields">
+  <label>ID Buku<input name="id_buku" maxlength="4" required placeholder="B008" value="{{ book.id_buku if book.id_buku is not none else '' }}" {% if editing %}readonly{% endif %}></label>
+  <label>Judul<input name="judul" maxlength="100" required value="{{ book.judul if book.judul is not none else '' }}"></label>
+  <label>Pengarang<input name="pengarang" maxlength="50" required value="{{ book.pengarang if book.pengarang is not none else '' }}"></label>
+  <label>Penerbit<input name="penerbit" maxlength="50" value="{{ book.penerbit if book.penerbit is not none else '' }}"></label>
+  <label>Tahun Terbit<input name="tahun_terbit" type="number" min="1900" max="2100" value="{{ book.tahun_terbit if book.tahun_terbit is not none else '' }}"></label>
+  <label>Stok<input name="stok" type="number" min="0" max="2147483647" required value="{{ book.stok if book.stok is not none else '' }}"></label>
+</div>
+  <div class="action-set"><button class="btn btn-primary">Simpan</button>
+    <a class="btn btn-outline-secondary" href="/buku/">Batal</a>
+  </div>
+</form>
+</section>
+{% endblock %}

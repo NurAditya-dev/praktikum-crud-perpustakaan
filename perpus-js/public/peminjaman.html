@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data Peminjaman · Perpustakaan</title>
+  <link rel="stylesheet" href="/assets/bootstrap.min.css"><link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<header><div class="shell bar">
+  <a class="brand" href="/index.html"><span class="mark" aria-hidden="true"></span>Perpustakaan</a>
+  <nav aria-label="Navigasi utama"><a href="/index.html" >Buku</a><a href="/peminjaman.html" aria-current="page">Peminjaman</a></nav>
+  <span class="stack">JavaScript · Express</span>
+</div></header>
+<main class="shell">
+<div id="message" role="status" hidden></div>
+<div class="heading"><h1>Data Peminjaman</h1></div>
+<section class="panel loan-entry"><h2>Catat Peminjaman Baru</h2><form id="loan-form" class="inline-form"><label>Anggota<select name="id_anggota" required><option value="">Pilih anggota</option>
+
+</select></label>
+<label>Buku<select name="id_buku" required><option value="">Pilih buku</option>
+
+</select></label>
+<label>Tanggal Pinjam<input name="tgl_pinjam" type="date" required></label><button class="btn btn-success">Pinjam</button></form></section>
+<section class="panel" aria-label="Riwayat peminjaman">
+  <form class="filter" method="get" id="filter"><label for="status">Status</label><select id="status" name="status"><option value="">Semua</option><option value="dipinjam">Dipinjam</option><option value="kembali">Kembali</option></select></form>
+  <div class="scroll"><table aria-label="Daftar peminjaman">
+  <thead><tr><th scope="col">ID</th><th scope="col">Anggota</th><th scope="col">Judul Buku</th><th scope="col">Tgl Pinjam</th><th scope="col">Tgl Kembali</th><th scope="col">Status</th><th scope="col">Aksi</th></tr></thead>
+  <tbody id="loans"></tbody>
+</table></div>
+</section>
+<div class="foot"><span id="count"></span><span>Masa pinjam 7 hari</span></div>
+</main>
+<script type="module" src="/js/peminjaman.js"></script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · Perpustakaan</title>
+  <link rel="stylesheet" href="/assets/bootstrap.min.css"><link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<header><div class="shell bar">
+  <a class="brand" href="/buku/"><span class="mark" aria-hidden="true"></span>Perpustakaan</a>
+  <nav aria-label="Navigasi utama"><a href="/buku/" {% if request.blueprint == 'buku' %}aria-current="page"{% endif %}>Buku</a><a href="/peminjaman/" {% if request.blueprint == 'peminjaman' %}aria-current="page"{% endif %}>Peminjaman</a></nav>
+  <span class="stack">Python · Flask</span>
+</div></header>
+<main class="shell">
+{% for category, message in get_flashed_messages(with_categories=true) %}
+  <div class="alert alert-{{ category }}" role="status">{{ message }}</div>
+{% endfor %}
+{% block body %}{% endblock %}
+</main>
+
+</body>
+</html>
